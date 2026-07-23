@@ -32,10 +32,6 @@
     font-family:'Source Sans 3', sans-serif;
     -webkit-font-smoothing:antialiased;
   }
-  /* This is the container that actually guarantees an opaque light
-     background — some in-app preview contexts don't reliably honor
-     background-color set on html/body, so the visible content area needs
-     its own explicit background rather than depending on its ancestors. */
   .page-wrap{
     background:var(--paper);
     background-image:
@@ -46,7 +42,6 @@
   .display{font-family:'Oswald', sans-serif; text-transform:uppercase; letter-spacing:0.04em;}
   .mono{font-family:'IBM Plex Mono', monospace;}
 
-  /* ---------- hazard stripe ticker ---------- */
   .stripe-bar{
     background:repeating-linear-gradient(45deg, var(--stripe-dark) 0 18px, var(--warning) 18px 36px);
     height:10px;
@@ -82,7 +77,6 @@
     .ticker{animation:none; padding-left:16px;}
   }
 
-  /* ---------- header ---------- */
   header{
     max-width:1180px;
     margin:0 auto;
@@ -157,7 +151,6 @@
     font-size:12px;
   }
 
-  /* ---------- stat strip ---------- */
   .stats{
     max-width:1180px;
     margin:0 auto;
@@ -181,7 +174,6 @@
   @media (max-width:900px){ .stats{grid-template-columns:repeat(3,1fr);} }
   @media (max-width:520px){ .stats{grid-template-columns:repeat(2,1fr);} }
 
-  /* ---------- controls ---------- */
   .controls{
     max-width:1180px;
     margin:0 auto;
@@ -239,7 +231,6 @@
   }
   .select-box:focus-visible{outline:2px solid var(--info); outline-offset:2px;}
 
-  /* ---------- source error banners ---------- */
   .banner{
     max-width:1180px; margin:16px auto 0; padding:0 24px;
   }
@@ -259,7 +250,6 @@
   }
   .banner-inner a{color:var(--critical-ink); font-weight:600;}
 
-  /* ---------- recall grid ---------- */
   main{max-width:1180px; margin:0 auto; padding:24px 24px 10px;}
   .section-title{
     font-size:15px;
@@ -381,7 +371,6 @@
   }
   @keyframes shimmer{0%{transform:translateX(-100%);}100%{transform:translateX(100%);}}
 
-  /* ---------- CDC panel ---------- */
   .cdc-panel{
     max-width:1180px; margin:36px auto 24px; padding:0 24px;
   }
@@ -544,16 +533,11 @@ let fetchErrors = {};
 let openDetailIds = new Set();
 let isLoading = false;
 
-// FSIS's live API doesn't consistently match its own documented shape —
-// some fields that the docs describe as comma-separated strings (like
-// field_states) can come back as arrays or nested objects instead. Rather
-// than assume a shape and crash on `.split()`/`.toLowerCase()` when it's
-// wrong, flatten whatever comes back into plain text defensively.
 function asText(val){
   if(val === null || val === undefined) return '';
   if(Array.isArray(val)) return val.map(asText).filter(Boolean).join(', ');
   if(typeof val === 'object'){
-    if('value' in val) return asText(val.value); // some Drupal JSON:API shapes wrap scalars as {value: ...}
+    if('value' in val) return asText(val.value);
     return Object.values(val).map(asText).filter(Boolean).join(', ');
   }
   return String(val);
@@ -573,49 +557,29 @@ function truncate(str, n){
   return str.length > n ? str.slice(0, n).trim() + '…' : str;
 }
 
-// FDA's product_description field often front-loads packaging size and UPC
-// codes before the actual product name, e.g. "8.5 oz. plastic pouches,
-// UPC 0 41303 00364 1, Brand XYZ Cheese Dip...". That's exactly the info a
-// consumer needs to check their own product against, so it stays in the
-// full "Products / lot codes" detail panel — but it makes the card title
-// unreadable at a glance. This strips UPC/code clutter for title use only.
 function cleanTitleText(str){
   if(!str) return '';
   return str
-    .replace(/\bUPC[:\s#]*[\d\s\-]{8,}/gi, '')       // "UPC 0 41303 00364 1"
-    .replace(/\b\d[\d\s\-]{9,}\d\b/g, '')             // bare long digit/dash runs (codes)
-    .replace(/^[\s,.\-–—]+/, '')                      // leftover leading punctuation
-    .replace(/\s*,\s*,/g, ',')                        // double commas left behind
+    .replace(/\bUPC[:\s#]*[\d\s\-]{8,}/gi, '')
+    .replace(/\b\d[\d\s\-]{9,}\d\b/g, '')
+    .replace(/^[\s,.\-–—]+/, '')
+    .replace(/\s*,\s*,/g, ',')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
 function fetchWithTimeout(url, ms){
-  // NOTE: passing {signal: controller.signal} into fetch() breaks inside
-  // this artifact sandbox — requests get relayed across a window boundary
-  // via postMessage, and AbortSignal objects aren't structured-cloneable,
-  // so the relay throws "AbortSignal object could not be cloned" before any
-  // request is even sent. Racing a plain timer promise instead avoids ever
-  // constructing an AbortController, so nothing non-cloneable touches fetch.
   const timeout = new Promise((_, reject) => {
     setTimeout(() => reject(new Error('timed out')), ms);
   });
   return Promise.race([fetch(url), timeout]);
 }
 
-// Diagnostics: every attempt (direct or proxied) gets logged here so the
-// actual failure reason is visible in the UI instead of a silent guess.
 const diagnostics = { FDA: [], FSIS: [] };
 function logAttempt(source, entry){
   diagnostics[source].push({ time: new Date().toLocaleTimeString(), ...entry });
 }
 
-// Many .gov APIs were built for server-to-server use and either omit CORS
-// headers entirely or restrict them, which makes them unreachable from a
-// browser's fetch() even though the same URL works fine when opened directly
-// or called from a backend. If the direct call fails, retry once through a
-// public CORS-relay (allorigins) that fetches server-side and re-adds the
-// headers. This is a fallback, not a replacement — direct is always tried first.
 async function fetchJsonWithFallback(source, url, ms){
   try{
     const res = await fetchWithTimeout(url, ms);
@@ -681,17 +645,8 @@ function guessRetailers(text){
   return Array.from(found);
 }
 
-/* ---------------- FDA (openFDA) ---------------- */
 let lastFDAUrl = '';
 async function fetchFDA(){
-  // Server-side text search on distribution_pattern turned out to be
-  // unreliable — the field's format varies (full state names, two-letter
-  // abbreviations, mixed prose), and matching every variant as a search term
-  // is fragile and easy to silently get wrong. Instead, pull the most recent
-  // food recalls broadly (sorted newest-first, up to openFDA's 1000-record
-  // cap) and apply the same state-matching regex client-side, where it can
-  // actually be tested against real sample text rather than hoping
-  // openFDA's text index tokenizes things the way we expect.
   const url = `https://api.fda.gov/food/enforcement.json?sort=recall_initiation_date:desc&limit=1000`;
   lastFDAUrl = url;
   const { data, notFound } = await fetchJsonWithFallback('FDA', url, 15000);
@@ -703,7 +658,7 @@ async function fetchFDA(){
     const distLower = dist.toLowerCase();
     const isNationwide = distLower.includes('nationwide') || distLower.includes('nation wide');
     const states = Object.keys(STATE_NAMES).filter(ab => isNationwide || distLower.includes(STATE_NAMES[ab].toLowerCase()) || new RegExp(`\\b${ab}\\b`).test(dist));
-    if(states.length === 0) return null; // genuinely no match for TN/MI/GA — exclude rather than assume relevance
+    if(states.length === 0) return null;
 
     let severity = 'info';
     if(r.classification === 'Class I') severity = 'critical';
@@ -719,7 +674,7 @@ async function fetchFDA(){
     const productText = r.product_description || 'Product name not specified';
     const codeInfo = r.code_info ? stripHtml(r.code_info) : '';
     const reasonText = r.reason_for_recall || 'Reason not specified in filing';
-    const titleProductText = cleanTitleText(productText) || productText; // fall back if cleaning left nothing usable
+    const titleProductText = cleanTitleText(productText) || productText;
 
     const retailerTags = guessRetailers(productText + ' ' + reasonText + ' ' + dist);
 
@@ -741,7 +696,6 @@ async function fetchFDA(){
   }).filter(Boolean);
 }
 
-/* ---------------- FSIS ---------------- */
 let lastFSISUrl = '';
 async function fetchFSISForState(stateId){
   const url = `https://www.fsis.usda.gov/fsis/api/recall/v/1?field_states_id=${stateId}`;
@@ -818,9 +772,8 @@ async function fetchFSIS(){
   });
 }
 
-/* ---------------- orchestration ---------------- */
 async function loadAll(){
-  if(isLoading) return; // a run is already in flight — don't stack another on top of it
+  if(isLoading) return;
   isLoading = true;
   const btn = document.getElementById('refreshBtn');
   btn.classList.add('loading');
@@ -876,10 +829,6 @@ function renderBanners(){
     FSIS: 'https://www.fsis.usda.gov/recalls'
   };
   const rawUrls = { FDA: lastFDAUrl, FSIS: lastFSISUrl };
-  // Both sources are now treated as genuinely live, so a failure from either
-  // gets a real error banner rather than being silently absorbed — FSIS's
-  // earlier block turned out to be tied to a VPN, not a permanent FSIS
-  // policy, so an error here now is worth surfacing rather than expecting.
   Object.keys(fetchErrors).forEach(src=>{
     const div = document.createElement('div');
     div.className = 'banner-inner';
@@ -912,20 +861,14 @@ function renderTicker(){
   wrap.classList.remove('hidden');
   const text = criticals.map(r=>`<span><b>CRITICAL</b> · ${r.title} · ${r.states.join('/')}</span>`).join('');
   const tickerEl = document.getElementById('tickerText');
-  tickerEl.innerHTML = text + text; // duplicate for seamless loop
+  tickerEl.innerHTML = text + text;
 
-  // Read at a roughly constant pace of ~10 characters/second. Note the
-  // content below is duplicated (text + text) for a seamless loop, which
-  // means the animation actually travels twice the unique text's width in
-  // one duration — so the true on-screen speed is (2 × rawLength) / duration.
-  // Solving for duration at the target rate: duration = (2 × rawLength) / rate.
   const rawLength = criticals.reduce((sum, r) => sum + r.title.length + r.states.join('/').length, 0);
   const targetCharsPerSecond = 10;
   const seconds = Math.max(60, Math.round((rawLength * 2) / targetCharsPerSecond));
   tickerEl.style.animationDuration = `${seconds}s`;
 }
 
-/* ---------------- filtering & rendering ---------------- */
 let activeFilters = {state:'ALL', sev:'ALL', src:'ALL', retailer:'ALL', sort:'date', q:''};
 
 document.querySelectorAll('.chip[data-filter]').forEach(btn=>{
@@ -950,9 +893,6 @@ document.getElementById('sortSelect').addEventListener('change', e=>{
   applyFilters();
 });
 
-// Rebuilds the retailer dropdown from whatever retailers actually appear in
-// the currently loaded recalls, so it never offers a retailer with zero
-// matching results. Keeps the user's current selection if it's still valid.
 function populateRetailerOptions(){
   const select = document.getElementById('retailerSelect');
   const previousValue = activeFilters.retailer;
@@ -1050,7 +990,7 @@ function renderGrid(list){
 
 function toggleDetail(id){
   const el = document.getElementById(`detail-${id}`);
-  if(!el) return; // card isn't in the current filtered view — nothing to toggle
+  if(!el) return;
   const nowOpen = el.classList.toggle('open');
   if(nowOpen) openDetailIds.add(id);
   else openDetailIds.delete(id);
@@ -1062,7 +1002,6 @@ function escapeHtml(str){
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
-// initial load + periodic auto-refresh every 15 minutes
 loadAll();
 setInterval(loadAll, 15 * 60 * 1000);
 </script>
