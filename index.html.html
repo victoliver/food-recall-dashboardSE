@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TN · MI · GA Food Recall Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    color-scheme: light only;
+    --paper:#eae4d6;
+    --paper-card:#fffcf5;
+    --ink:#20241f;
+    --ink-soft:#565349;
+    --line:#c9c0a9;
+    --critical:#b7291e;
+    --critical-ink:#4a0f0a;
+    --warning:#c9871a;
+    --warning-ink:#5c3c05;
+    --info:#2a5f8f;
+    --info-ink:#0f2c40;
+    --stripe-dark:#20241f;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0; background:var(--paper);}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Source Sans 3', sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* This is the container that actually guarantees an opaque light
+     background — some in-app preview contexts don't reliably honor
+     background-color set on html/body, so the visible content area needs
+     its own explicit background rather than depending on its ancestors. */
+  .page-wrap{
+    background:var(--paper);
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(32,36,31,0.05) 1px, transparent 0);
+    background-size:22px 22px;
+    min-height:100vh;
+  }
+  .display{font-family:'Oswald', sans-serif; text-transform:uppercase; letter-spacing:0.04em;}
+  .mono{font-family:'IBM Plex Mono', monospace;}
+
+  /* ---------- hazard stripe ticker ---------- */
+  .stripe-bar{
+    background:repeating-linear-gradient(45deg, var(--stripe-dark) 0 18px, var(--warning) 18px 36px);
+    height:10px;
+    width:100%;
+  }
+  .ticker-wrap{
+    background:var(--ink);
+    color:#f3ead0;
+    overflow:hidden;
+    white-space:nowrap;
+    position:relative;
+    border-bottom:1px solid var(--stripe-dark);
+  }
+  .ticker-wrap.hidden{display:none;}
+  .ticker-wrap:hover .ticker{animation-play-state:paused;}
+  .ticker{
+    display:inline-block;
+    padding-left:100%;
+    animation:scroll-left 90s linear infinite;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+    padding-top:7px;
+    padding-bottom:7px;
+    letter-spacing:0.02em;
+  }
+  .ticker span{margin-right:60px;}
+  .ticker b{color:#ffb3a3;}
+  @keyframes scroll-left{
+    0%{transform:translateX(0);}
+    100%{transform:translateX(-100%);}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .ticker{animation:none; padding-left:16px;}
+  }
+
+  /* ---------- header ---------- */
+  header{
+    max-width:1180px;
+    margin:0 auto;
+    padding:34px 24px 18px;
+  }
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.14em;
+    color:var(--ink-soft);
+    text-transform:uppercase;
+    margin:0 0 6px;
+  }
+  h1{
+    font-size:clamp(28px,4vw,44px);
+    margin:0 0 8px;
+    line-height:1.02;
+  }
+  h1 .accent{color:var(--critical);}
+  .sub{
+    color:var(--ink-soft);
+    font-size:15px;
+    max-width:640px;
+    margin:0 0 18px;
+    line-height:1.5;
+  }
+  .meta-row{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    align-items:center;
+  }
+  .refresh-btn{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.06em;
+    text-transform:uppercase;
+    background:var(--ink);
+    color:var(--paper-card);
+    border:1px solid var(--ink);
+    padding:9px 16px;
+    border-radius:2px;
+    cursor:pointer;
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    transition:background .15s ease;
+  }
+  .refresh-btn:hover{background:#3a4034;}
+  .refresh-btn:disabled{opacity:0.55; cursor:not-allowed;}
+  .refresh-btn:focus-visible, button:focus-visible, .chip:focus-visible{outline:2px solid var(--info); outline-offset:2px;}
+  .refresh-btn .dot{width:7px;height:7px;border-radius:50%;background:#7be08a;}
+  .refresh-btn.loading .dot{background:var(--warning); animation:pulse 1s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.25;}}
+  .updated-txt{font-family:'IBM Plex Mono', monospace; font-size:12px; color:var(--ink-soft);}
+  .disclaimer-note{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12.5px;
+    line-height:1.5;
+    color:var(--warning-ink);
+    background:#f7ecd9;
+    border:1.5px solid var(--warning);
+    border-radius:3px;
+    padding:10px 14px;
+    max-width:640px;
+    margin:0 0 18px;
+  }
+  .disclaimer-note strong{
+    font-family:'Oswald', sans-serif;
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+    font-size:12px;
+  }
+
+  /* ---------- stat strip ---------- */
+  .stats{
+    max-width:1180px;
+    margin:0 auto;
+    padding:0 24px 20px;
+    display:grid;
+    grid-template-columns:repeat(6,1fr);
+    gap:10px;
+  }
+  .stat-card{
+    background:var(--paper-card);
+    border:1px solid var(--line);
+    border-radius:3px;
+    padding:14px 12px;
+    text-align:left;
+  }
+  .stat-card .num{font-family:'Oswald',sans-serif; font-size:28px; font-weight:600; line-height:1;}
+  .stat-card .lbl{font-family:'IBM Plex Mono',monospace; font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--ink-soft); margin-top:4px;}
+  .stat-card.critical .num{color:var(--critical);}
+  .stat-card.warning .num{color:var(--warning-ink);}
+  .stat-card.info .num{color:var(--info);}
+  @media (max-width:900px){ .stats{grid-template-columns:repeat(3,1fr);} }
+  @media (max-width:520px){ .stats{grid-template-columns:repeat(2,1fr);} }
+
+  /* ---------- controls ---------- */
+  .controls{
+    max-width:1180px;
+    margin:0 auto;
+    padding:0 24px 22px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:14px;
+    align-items:center;
+    border-bottom:2px solid var(--ink);
+    padding-bottom:22px;
+  }
+  .control-group{display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+  .control-label{font-family:'IBM Plex Mono',monospace; font-size:11px; text-transform:uppercase; color:var(--ink-soft); letter-spacing:0.06em; margin-right:2px;}
+  .chip{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12.5px;
+    padding:7px 13px;
+    border-radius:20px;
+    border:1.5px solid var(--ink);
+    background:transparent;
+    color:var(--ink);
+    cursor:pointer;
+    letter-spacing:0.02em;
+    transition:all .12s ease;
+  }
+  .chip:hover{background:rgba(32,36,31,0.08);}
+  .chip.active{background:var(--ink); color:var(--paper-card);}
+  .chip.sev-critical.active{background:var(--critical); border-color:var(--critical);}
+  .chip.sev-warning.active{background:var(--warning); border-color:var(--warning); color:var(--warning-ink);}
+  .chip.sev-info.active{background:var(--info); border-color:var(--info);}
+  .search-box{
+    flex:1 1 220px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    background:var(--paper-card);
+    border:1.5px solid var(--ink);
+    border-radius:20px;
+    padding:7px 14px;
+  }
+  .search-box input{
+    border:none; background:transparent; outline:none;
+    font-family:'Source Sans 3',sans-serif; font-size:13.5px; width:100%; color:var(--ink);
+  }
+  .select-box{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12.5px;
+    padding:7px 12px;
+    border-radius:20px;
+    border:1.5px solid var(--ink);
+    background:var(--paper-card);
+    color:var(--ink);
+    cursor:pointer;
+    letter-spacing:0.02em;
+  }
+  .select-box:focus-visible{outline:2px solid var(--info); outline-offset:2px;}
+
+  /* ---------- source error banners ---------- */
+  .banner{
+    max-width:1180px; margin:16px auto 0; padding:0 24px;
+  }
+  .banner-inner{
+    border:1.5px dashed var(--critical);
+    background:#fbe9e7;
+    color:var(--critical-ink);
+    padding:12px 16px;
+    border-radius:3px;
+    font-size:13.5px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    flex-wrap:wrap;
+    margin-bottom:10px;
+  }
+  .banner-inner a{color:var(--critical-ink); font-weight:600;}
+
+  /* ---------- recall grid ---------- */
+  main{max-width:1180px; margin:0 auto; padding:24px 24px 10px;}
+  .section-title{
+    font-size:15px;
+    color:var(--ink-soft);
+    font-family:'IBM Plex Mono',monospace;
+    text-transform:uppercase;
+    letter-spacing:0.08em;
+    margin:26px 0 14px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .section-title::after{content:''; flex:1; height:1px; background:var(--line);}
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(320px,1fr));
+    gap:16px;
+  }
+  .card{
+    background:var(--paper-card);
+    border:1px solid var(--line);
+    border-left:6px solid var(--info);
+    border-radius:3px;
+    padding:16px 18px 14px;
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+  .card.critical{border-left-color:var(--critical);}
+  .card.warning{border-left-color:var(--warning);}
+  .card.info{border-left-color:var(--info);}
+  .card-top{display:flex; justify-content:space-between; align-items:flex-start; gap:10px;}
+  .stamp{
+    font-family:'Oswald',sans-serif;
+    font-size:11px;
+    font-weight:600;
+    letter-spacing:0.08em;
+    padding:3px 9px;
+    border:2px solid currentColor;
+    border-radius:2px;
+    transform:rotate(-3deg);
+    white-space:nowrap;
+    flex-shrink:0;
+  }
+  .stamp.critical{color:var(--critical);}
+  .stamp.warning{color:var(--warning-ink);}
+  .stamp.info{color:var(--info);}
+  .source-tag{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10.5px;
+    color:var(--ink-soft);
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+  }
+  .card h3{
+    font-family:'Oswald',sans-serif;
+    font-size:17px;
+    font-weight:600;
+    margin:2px 0 0;
+    line-height:1.25;
+    text-transform:none;
+    letter-spacing:0;
+  }
+  .card .reason{font-size:13.5px; color:var(--ink-soft); line-height:1.45; margin:0;}
+  .card-meta{
+    display:flex; flex-wrap:wrap; gap:6px; margin-top:2px;
+  }
+  .tag{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10.5px;
+    background:rgba(32,36,31,0.07);
+    padding:3px 8px;
+    border-radius:2px;
+    color:var(--ink);
+  }
+  .tag.date{background:transparent; border:1px solid var(--line); color:var(--ink-soft);}
+  .expand-btn{
+    align-self:flex-start;
+    margin-top:4px;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    text-transform:uppercase;
+    letter-spacing:0.05em;
+    background:none;
+    border:none;
+    color:var(--info);
+    cursor:pointer;
+    padding:0;
+    text-decoration:underline;
+  }
+  .detail{
+    display:none;
+    margin-top:6px;
+    padding-top:10px;
+    border-top:1px dashed var(--line);
+    font-size:13px;
+    line-height:1.5;
+  }
+  .detail.open{display:block;}
+  .detail dt{font-family:'IBM Plex Mono',monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:0.06em; color:var(--ink-soft); margin-top:10px;}
+  .detail dt:first-child{margin-top:0;}
+  .detail dd{margin:3px 0 0; font-family:'IBM Plex Mono',monospace; font-size:12.5px; background:rgba(32,36,31,0.04); padding:8px 10px; border-radius:2px; word-break:break-word; white-space:pre-wrap;}
+  .detail dd.prose{font-family:'Source Sans 3',sans-serif; background:none; padding:0;}
+
+  .empty-state, .loading-state{
+    text-align:center; padding:50px 20px; color:var(--ink-soft);
+    font-family:'IBM Plex Mono',monospace; font-size:13px;
+    background:var(--paper-card); border-radius:3px;
+  }
+  .skeleton{
+    background:var(--paper-card); border:1px solid var(--line); border-left:6px solid var(--line);
+    border-radius:3px; height:150px; position:relative; overflow:hidden;
+  }
+  .skeleton::after{
+    content:''; position:absolute; inset:0;
+    background:linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent);
+    animation:shimmer 1.3s infinite;
+  }
+  @keyframes shimmer{0%{transform:translateX(-100%);}100%{transform:translateX(100%);}}
+
+  /* ---------- CDC panel ---------- */
+  .cdc-panel{
+    max-width:1180px; margin:36px auto 24px; padding:0 24px;
+  }
+  .cdc-box{
+    border:1px solid var(--line);
+    background:var(--paper-card);
+    border-radius:3px;
+    padding:20px 22px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:18px;
+    justify-content:space-between;
+    align-items:flex-start;
+  }
+  .cdc-box h2{font-family:'Oswald',sans-serif; font-size:16px; margin:0 0 4px; text-transform:uppercase; letter-spacing:0.05em;}
+  .cdc-box p{font-size:13px; color:var(--ink-soft); max-width:560px; margin:0 0 10px; line-height:1.5;}
+  .cdc-links{display:flex; gap:10px; flex-wrap:wrap;}
+  .cdc-links a{
+    font-family:'IBM Plex Mono',monospace; font-size:12px; text-transform:uppercase;
+    color:var(--info); border:1.5px solid var(--info); padding:7px 12px; border-radius:20px; text-decoration:none;
+  }
+  .cdc-links a:hover{background:var(--info); color:#fff;}
+  .note{font-size:11.5px; color:var(--ink-soft); font-family:'IBM Plex Mono',monospace;}
+
+  footer{
+    max-width:1180px; margin:0 auto; padding:20px 24px 50px;
+    color:var(--ink-soft); font-size:12px; line-height:1.6; font-family:'IBM Plex Mono',monospace;
+  }
+  footer a{color:var(--ink-soft);}
+
+  a{color:inherit;}
+</style>
+</head>
+<body>
+
+<div class="page-wrap">
+<div class="stripe-bar"></div>
+<div class="ticker-wrap" id="tickerWrap">
+  <div class="ticker" id="tickerText">Loading live recall feed…</div>
+</div>
+
+<header>
+  <p class="eyebrow">Live regulatory feed &middot; TN / MI / GA</p>
+  <h1>Food Recall <span class="accent">Monitor</span></h1>
+  <p class="sub">Pulls current recall enforcement data live from openFDA and USDA FSIS for Tennessee, Michigan, and Georgia. CDC outbreak updates are linked for manual review below since CDC doesn't publish a live feed.</p>
+  <div class="disclaimer-note"><strong>Personal monitoring aid — not an official source.</strong> This tool surfaces public recall data as-is and can lag or miss items. For anything urgent, check fda.gov, fsis.usda.gov, or cdc.gov directly. Built and maintained by one person, not a monitored service — if it looks stale or stops loading, don't assume that means there are no active recalls.</div>
+  <div class="meta-row">
+    <button class="refresh-btn" id="refreshBtn" onclick="loadAll()">
+      <span class="dot"></span> Refresh feed
+    </button>
+    <span class="updated-txt" id="updatedTxt">Not yet loaded</span>
+  </div>
+</header>
+
+<div class="stats" id="statsRow">
+  <div class="stat-card"><div class="num" id="statTotal">–</div><div class="lbl">Active recalls</div></div>
+  <div class="stat-card critical"><div class="num" id="statCritical">–</div><div class="lbl">Critical</div></div>
+  <div class="stat-card warning"><div class="num" id="statWarning">–</div><div class="lbl">Warning</div></div>
+  <div class="stat-card info"><div class="num" id="statInfo">–</div><div class="lbl">Informational</div></div>
+  <div class="stat-card"><div class="num" id="statFDA">–</div><div class="lbl">FDA sourced</div></div>
+  <div class="stat-card"><div class="num" id="statFSIS">–</div><div class="lbl">FSIS sourced</div></div>
+</div>
+
+<div class="controls">
+  <div class="control-group">
+    <span class="control-label">State</span>
+    <button class="chip active" data-filter="state" data-value="ALL">All</button>
+    <button class="chip" data-filter="state" data-value="TN">TN</button>
+    <button class="chip" data-filter="state" data-value="MI">MI</button>
+    <button class="chip" data-filter="state" data-value="GA">GA</button>
+  </div>
+  <div class="control-group">
+    <span class="control-label">Severity</span>
+    <button class="chip active" data-filter="sev" data-value="ALL">All</button>
+    <button class="chip sev-critical" data-filter="sev" data-value="critical">Critical</button>
+    <button class="chip sev-warning" data-filter="sev" data-value="warning">Warning</button>
+    <button class="chip sev-info" data-filter="sev" data-value="info">Info</button>
+  </div>
+  <div class="control-group">
+    <span class="control-label">Source</span>
+    <button class="chip active" data-filter="src" data-value="ALL">All</button>
+    <button class="chip" data-filter="src" data-value="FDA">FDA</button>
+    <button class="chip" data-filter="src" data-value="FSIS">FSIS</button>
+  </div>
+  <div class="control-group">
+    <span class="control-label">Retailer</span>
+    <select class="select-box" id="retailerSelect">
+      <option value="ALL">All retailers</option>
+    </select>
+  </div>
+  <div class="control-group">
+    <span class="control-label">Sort</span>
+    <select class="select-box" id="sortSelect">
+      <option value="date">Newest first</option>
+      <option value="severity">Severity (critical first)</option>
+      <option value="brand">Brand (A–Z)</option>
+    </select>
+  </div>
+  <div class="search-box">
+    <span class="mono" style="font-size:13px;">🔎</span>
+    <input type="text" id="searchInput" placeholder="Search product, brand, lot code…">
+  </div>
+</div>
+
+<div class="banner" style="margin-top:0;">
+  <div class="banner-inner" style="border-color:var(--info); background:#e6eef5; color:var(--info-ink);">
+    <span><strong>Viewing this inside Claude's chat preview?</strong> That preview runs in a sandboxed frame that blocks outbound requests to external APIs — live data won't load there regardless of the code. Download this file and open it directly in your browser (or host it) for live fetching to actually work.</span>
+  </div>
+</div>
+<div class="banner" id="bannerZone"></div>
+<div class="banner" style="margin-top:0;">
+  <details id="diagPanel" style="border:1px solid var(--line); background:var(--paper-card); border-radius:3px; padding:10px 16px; font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--ink-soft);">
+    <summary style="cursor:pointer; color:var(--ink);">Diagnostics — raw fetch attempts (open to inspect)</summary>
+    <div id="diagContent" style="margin-top:10px; white-space:pre-wrap;">Not yet run.</div>
+  </details>
+</div>
+
+<main>
+  <div class="grid" id="recallGrid">
+    <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+  </div>
+</main>
+
+<div class="cdc-panel">
+  <div class="cdc-box">
+    <div>
+      <h2>USDA FSIS — Meat, Poultry &amp; Egg Recalls</h2>
+      <p>FSIS data now pulls live above, alongside FDA. It had been blocked earlier, which turned out to be tied to a VPN rather than a permanent FSIS restriction — if it ever drops out again (VPN, network change, a transient block), these links go straight to the same information on FSIS's own site as a backup.</p>
+      <p class="note">Backup reference &middot; live pull is primary, checked automatically each refresh</p>
+    </div>
+    <div class="cdc-links">
+      <a href="https://www.fsis.usda.gov/recalls" target="_blank" rel="noopener">FSIS recalls page ↗</a>
+      <a href="https://www.fsis.usda.gov/recalls?field_states_id=67&f%5B0%5D=states%3A67" target="_blank" rel="noopener">Filtered: Tennessee ↗</a>
+      <a href="https://www.fsis.usda.gov/recalls?field_states_id=67&f%5B0%5D=states%3A34" target="_blank" rel="noopener">Filtered: Georgia ↗</a>
+      <a href="https://www.fsis.usda.gov/recalls?field_states_id=67&f%5B0%5D=states%3A46" target="_blank" rel="noopener">Filtered: Michigan ↗</a>
+    </div>
+  </div>
+  <div class="cdc-box" style="margin-top:14px;">
+    <div>
+      <h2>CDC Outbreak Investigations</h2>
+      <p>CDC's food safety pages track multistate outbreak investigations but don't offer a public, CORS-enabled JSON feed, so this panel can't pull live records the way the FDA section does. Check directly for anything currently under investigation that may involve Tennessee, Michigan, or Georgia.</p>
+      <p class="note">Manual check required &middot; not auto-refreshed</p>
+    </div>
+    <div class="cdc-links">
+      <a href="https://www.cdc.gov/foodsafety/outbreaks/index.html" target="_blank" rel="noopener">Active outbreaks ↗</a>
+      <a href="https://www.cdc.gov/foodsafety/index.html" target="_blank" rel="noopener">CDC Food Safety home ↗</a>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div>Live-pulled: <a href="https://api.fda.gov/food/enforcement.json" target="_blank" rel="noopener">openFDA Food Enforcement API</a> (packaged foods, produce, seafood, infant formula, pet food) and <a href="https://www.fsis.usda.gov/fsis/api/recall/v/1" target="_blank" rel="noopener">USDA FSIS Recall API</a> (meat, poultry, eggs). Manual-check only: <a href="https://www.cdc.gov/foodsafety" target="_blank" rel="noopener">CDC Food Safety</a> (no public feed). FSIS access can be VPN-sensitive — if its live section ever goes quiet, the backup links further up point to the same data on FSIS's own site.</div>
+  <div style="margin-top:6px;">openFDA's enforcement data requires formal FDA classification and updates on a weekly cycle (FDA's own documentation says "weekly" without committing to a fixed day, though it's customarily released around Wednesday) — a recall tied to a fast-moving outbreak can be public on fda.gov and cdc.gov for days before it's queryable here. FSIS, by contrast, updates in real time as recalls and public health alerts are issued — no weekly batch, any day of the week. For breaking multistate outbreaks, check <a href="https://www.cdc.gov/foodsafety/outbreaks/index.html" target="_blank" rel="noopener">CDC's active outbreaks page</a> directly rather than relying on this dashboard alone.</div>
+  <div style="margin-top:6px;">Classification mapping: Class I &amp; Public Health Alert → Critical, Class II / Medium → Warning, Class III / Low → Info. "Nationwide" distribution is treated as covering all three tracked states. This tool surfaces publicly filed recall data as-is and is not a substitute for checking fda.gov, fsis.usda.gov, or cdc.gov directly, or for medical/legal advice.</div>
+</footer>
+</div>
+
+<script>
+const STATE_NAMES = {TN:'Tennessee', MI:'Michigan', GA:'Georgia'};
+const FSIS_STATE_IDS = {GA:34, MI:46, TN:67, NATIONWIDE:557};
+let allRecalls = [];
+let idCounter = 1;
+let fetchErrors = {};
+let openDetailIds = new Set();
+let isLoading = false;
+
+// FSIS's live API doesn't consistently match its own documented shape —
+// some fields that the docs describe as comma-separated strings (like
+// field_states) can come back as arrays or nested objects instead. Rather
+// than assume a shape and crash on `.split()`/`.toLowerCase()` when it's
+// wrong, flatten whatever comes back into plain text defensively.
+function asText(val){
+  if(val === null || val === undefined) return '';
+  if(Array.isArray(val)) return val.map(asText).filter(Boolean).join(', ');
+  if(typeof val === 'object'){
+    if('value' in val) return asText(val.value); // some Drupal JSON:API shapes wrap scalars as {value: ...}
+    return Object.values(val).map(asText).filter(Boolean).join(', ');
+  }
+  return String(val);
+}
+
+function stripHtml(input){
+  const str = asText(input);
+  if(!str) return '';
+  const withBreaks = str.replace(/<\/(p|li|div|br)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n');
+  const tmp = document.createElement('div');
+  tmp.innerHTML = withBreaks;
+  return (tmp.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function truncate(str, n){
+  if(!str) return '';
+  return str.length > n ? str.slice(0, n).trim() + '…' : str;
+}
+
+// FDA's product_description field often front-loads packaging size and UPC
+// codes before the actual product name, e.g. "8.5 oz. plastic pouches,
+// UPC 0 41303 00364 1, Brand XYZ Cheese Dip...". That's exactly the info a
+// consumer needs to check their own product against, so it stays in the
+// full "Products / lot codes" detail panel — but it makes the card title
+// unreadable at a glance. This strips UPC/code clutter for title use only.
+function cleanTitleText(str){
+  if(!str) return '';
+  return str
+    .replace(/\bUPC[:\s#]*[\d\s\-]{8,}/gi, '')       // "UPC 0 41303 00364 1"
+    .replace(/\b\d[\d\s\-]{9,}\d\b/g, '')             // bare long digit/dash runs (codes)
+    .replace(/^[\s,.\-–—]+/, '')                      // leftover leading punctuation
+    .replace(/\s*,\s*,/g, ',')                        // double commas left behind
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function fetchWithTimeout(url, ms){
+  // NOTE: passing {signal: controller.signal} into fetch() breaks inside
+  // this artifact sandbox — requests get relayed across a window boundary
+  // via postMessage, and AbortSignal objects aren't structured-cloneable,
+  // so the relay throws "AbortSignal object could not be cloned" before any
+  // request is even sent. Racing a plain timer promise instead avoids ever
+  // constructing an AbortController, so nothing non-cloneable touches fetch.
+  const timeout = new Promise((_, reject) => {
+    setTimeout(() => reject(new Error('timed out')), ms);
+  });
+  return Promise.race([fetch(url), timeout]);
+}
+
+// Diagnostics: every attempt (direct or proxied) gets logged here so the
+// actual failure reason is visible in the UI instead of a silent guess.
+const diagnostics = { FDA: [], FSIS: [] };
+function logAttempt(source, entry){
+  diagnostics[source].push({ time: new Date().toLocaleTimeString(), ...entry });
+}
+
+// Many .gov APIs were built for server-to-server use and either omit CORS
+// headers entirely or restrict them, which makes them unreachable from a
+// browser's fetch() even though the same URL works fine when opened directly
+// or called from a backend. If the direct call fails, retry once through a
+// public CORS-relay (allorigins) that fetches server-side and re-adds the
+// headers. This is a fallback, not a replacement — direct is always tried first.
+async function fetchJsonWithFallback(source, url, ms){
+  try{
+    const res = await fetchWithTimeout(url, ms);
+    if(res.status === 404){
+      logAttempt(source, {via:'direct', url, result:'404 (no matching records)'});
+      return { data: null, notFound: true };
+    }
+    if(!res.ok){
+      logAttempt(source, {via:'direct', url, result:`HTTP ${res.status}`});
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const text = await res.text();
+    const data = JSON.parse(text);
+    logAttempt(source, {via:'direct', url, result:'success'});
+    return { data, notFound: false };
+  }catch(directErr){
+    const directReason = directErr.message || 'network/CORS error';
+    logAttempt(source, {via:'direct', url, result:`failed — ${directReason}`});
+
+    const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+    try{
+      const res = await fetchWithTimeout(proxyUrl, ms);
+      if(res.status === 404){
+        logAttempt(source, {via:'proxy', url:proxyUrl, result:'404 (no matching records)'});
+        return { data: null, notFound: true };
+      }
+      if(!res.ok){
+        logAttempt(source, {via:'proxy', url:proxyUrl, result:`HTTP ${res.status}`});
+        throw new Error(`proxy HTTP ${res.status}`);
+      }
+      const text = await res.text();
+      const data = JSON.parse(text);
+      logAttempt(source, {via:'proxy', url:proxyUrl, result:'success'});
+      return { data, notFound: false };
+    }catch(proxyErr){
+      const proxyReason = proxyErr.message || 'network/CORS error';
+      logAttempt(source, {via:'proxy', url:proxyUrl, result:`failed — ${proxyReason}`});
+      throw new Error(`direct: ${directReason}; proxy: ${proxyReason}`);
+    }
+  }
+}
+
+function fdaDateToISO(d){
+  if(!d || d.length !== 8) return null;
+  return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
+}
+
+function formatDate(iso){
+  if(!iso) return 'Date not reported';
+  const d = new Date(iso + 'T00:00:00');
+  if(isNaN(d)) return iso;
+  return d.toLocaleDateString('en-US', {year:'numeric', month:'short', day:'numeric'});
+}
+
+const RETAILER_HINTS = ['Kroger','Walmart','Publix','Target','Costco',"Trader Joe's",'Whole Foods','Meijer','Food Lion','Aldi','Sam\'s Club','Ingles','Piggly Wiggly','Harris Teeter','Giant Eagle','H-E-B','Walgreens','CVS','7-Eleven','Dollar General','Save A Lot','Fresh Market'];
+
+function guessRetailers(text){
+  if(!text) return [];
+  const found = new Set();
+  RETAILER_HINTS.forEach(r=>{
+    if(text.toLowerCase().includes(r.toLowerCase())) found.add(r);
+  });
+  return Array.from(found);
+}
+
+/* ---------------- FDA (openFDA) ---------------- */
+let lastFDAUrl = '';
+async function fetchFDA(){
+  // Server-side text search on distribution_pattern turned out to be
+  // unreliable — the field's format varies (full state names, two-letter
+  // abbreviations, mixed prose), and matching every variant as a search term
+  // is fragile and easy to silently get wrong. Instead, pull the most recent
+  // food recalls broadly (sorted newest-first, up to openFDA's 1000-record
+  // cap) and apply the same state-matching regex client-side, where it can
+  // actually be tested against real sample text rather than hoping
+  // openFDA's text index tokenizes things the way we expect.
+  const url = `https://api.fda.gov/food/enforcement.json?sort=recall_initiation_date:desc&limit=1000`;
+  lastFDAUrl = url;
+  const { data, notFound } = await fetchJsonWithFallback('FDA', url, 15000);
+  if(notFound || !data) return [];
+  const results = data.results || [];
+
+  return results.map(r=>{
+    const dist = (r.distribution_pattern || '');
+    const distLower = dist.toLowerCase();
+    const isNationwide = distLower.includes('nationwide') || distLower.includes('nation wide');
+    const states = Object.keys(STATE_NAMES).filter(ab => isNationwide || distLower.includes(STATE_NAMES[ab].toLowerCase()) || new RegExp(`\\b${ab}\\b`).test(dist));
+    if(states.length === 0) return null; // genuinely no match for TN/MI/GA — exclude rather than assume relevance
+
+    let severity = 'info';
+    if(r.classification === 'Class I') severity = 'critical';
+    else if(r.classification === 'Class II') severity = 'warning';
+
+    const initISO = fdaDateToISO(r.recall_initiation_date);
+    const reportISO = fdaDateToISO(r.report_date);
+    const isOngoing = (r.status || '').toLowerCase() === 'ongoing';
+    const dateStr = isOngoing
+      ? `Ongoing (opened ${formatDate(initISO)})`
+      : formatDate(initISO || reportISO);
+
+    const productText = r.product_description || 'Product name not specified';
+    const codeInfo = r.code_info ? stripHtml(r.code_info) : '';
+    const reasonText = r.reason_for_recall || 'Reason not specified in filing';
+    const titleProductText = cleanTitleText(productText) || productText; // fall back if cleaning left nothing usable
+
+    const retailerTags = guessRetailers(productText + ' ' + reasonText + ' ' + dist);
+
+    return {
+      id: idCounter++,
+      title: `${truncate(titleProductText, 78)} — ${truncate(reasonText, 60)}`,
+      reason: reasonText,
+      date: dateStr,
+      severity,
+      states,
+      stores: retailerTags.length ? retailerTags : ['Retailer not specified in FDA filing — see source link'],
+      retailerTags,
+      products: `${productText}${codeInfo ? '\nLot/code info: ' + codeInfo : ''}`,
+      action: `Do not eat this product. ${severity === 'critical' ? 'This is a Class I recall — a reasonable probability of serious health consequences or death. ' : ''}Return it to the place of purchase for a refund or dispose of it. Check the code/lot info above against products in your home.`,
+      contact: r.recalling_firm ? `${r.recalling_firm} — see FDA recall detail for phone/website` : 'Contact info not listed — see FDA recall detail',
+      source: 'FDA',
+      _sortDate: initISO || reportISO || '0000-00-00'
+    };
+  }).filter(Boolean);
+}
+
+/* ---------------- FSIS ---------------- */
+let lastFSISUrl = '';
+async function fetchFSISForState(stateId){
+  const url = `https://www.fsis.usda.gov/fsis/api/recall/v/1?field_states_id=${stateId}`;
+  lastFSISUrl = url;
+  const { data, notFound } = await fetchJsonWithFallback('FSIS', url, 12000);
+  if(notFound || !data) return [];
+  if(!Array.isArray(data)) throw new Error('FSIS returned an unexpected response shape');
+  return data;
+}
+
+async function fetchFSIS(){
+  const ids = [FSIS_STATE_IDS.TN, FSIS_STATE_IDS.MI, FSIS_STATE_IDS.GA, FSIS_STATE_IDS.NATIONWIDE];
+  const settled = await Promise.allSettled(ids.map(fetchFSISForState));
+
+  const anyFulfilled = settled.some(s => s.status === 'fulfilled');
+  if(!anyFulfilled){
+    const reason = settled[0].reason;
+    const msg = reason?.message || 'blocked before a response came back — likely a CORS restriction or network block, since browsers hide the real reason for security';
+    throw new Error(msg);
+  }
+
+  const merged = new Map();
+  settled.forEach(s=>{
+    if(s.status !== 'fulfilled' || !Array.isArray(s.value)) return;
+    s.value.forEach(rec=>{
+      const key = asText(rec.field_recall_number) || asText(rec.field_title);
+      if(!merged.has(key)) merged.set(key, rec);
+    });
+  });
+
+  const records = Array.from(merged.values())
+    .sort((a,b)=> asText(b.field_recall_date).localeCompare(asText(a.field_recall_date)))
+    .slice(0, 60);
+
+  return records.map(rec=>{
+    const statesRaw = asText(rec.field_states).split(',').map(s=>s.trim()).filter(Boolean);
+    const isNationwide = statesRaw.some(s => s.toLowerCase() === 'nationwide');
+    let states = Object.keys(STATE_NAMES).filter(ab => isNationwide || statesRaw.some(s => s.toLowerCase() === STATE_NAMES[ab].toLowerCase()));
+    if(states.length === 0) states = ['TN','MI','GA'];
+
+    const risk = asText(rec.field_risk_level).toLowerCase();
+    let severity = 'info';
+    if(risk.includes('public health alert') || risk.includes('high')) severity = 'critical';
+    else if(risk.includes('medium')) severity = 'warning';
+
+    const isActive = asText(rec.field_active_notice).toLowerCase() === 'true' && !asText(rec.field_closed_date);
+    const recallDateText = asText(rec.field_recall_date);
+    const dateStr = isActive
+      ? `Ongoing (issued ${formatDate(recallDateText)})`
+      : formatDate(recallDateText);
+
+    const productItems = stripHtml(rec.field_product_items) || 'Product list not specified in filing';
+    const distro = stripHtml(rec.field_distro_list);
+    const summary = stripHtml(rec.field_summary);
+    const contactRaw = stripHtml(rec.field_company_media_contact) || asText(rec.field_media_contact) || '';
+    const phoneMatch = contactRaw.match(/\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/);
+    const retailerTags = guessRetailers(productItems + ' ' + summary + ' ' + distro);
+
+    return {
+      id: idCounter++,
+      title: truncate(asText(rec.field_title) || 'Untitled recall', 100),
+      reason: `${asText(rec.field_recall_reason) || 'Reason not categorized'}${summary ? ' — ' + truncate(summary, 180) : ''}`,
+      date: dateStr,
+      severity,
+      states,
+      stores: distro ? [truncate(distro, 120)] : (retailerTags.length ? retailerTags : ['Retailer not specified — see FSIS recall notice']),
+      retailerTags,
+      products: productItems,
+      action: `Do not consume this product.${asText(rec.field_related_to_outbreak).toLowerCase() === 'true' ? ' This recall is linked to an active outbreak investigation.' : ''} Throw it away or return it to the place of purchase. ${asText(rec.field_recall_classification) === 'Class I' ? 'This is a Class I / high health risk recall.' : ''}`.trim(),
+      contact: asText(rec.field_establishment) ? `${asText(rec.field_establishment)}${phoneMatch ? ' — ' + phoneMatch[0] : ''}` : (contactRaw || 'Contact info not listed — see FSIS recall notice'),
+      source: 'FSIS',
+      _sortDate: asText(rec.field_recall_date) || '0000-00-00'
+    };
+  });
+}
+
+/* ---------------- orchestration ---------------- */
+async function loadAll(){
+  if(isLoading) return; // a run is already in flight — don't stack another on top of it
+  isLoading = true;
+  const btn = document.getElementById('refreshBtn');
+  btn.classList.add('loading');
+  btn.disabled = true;
+  document.getElementById('recallGrid').innerHTML = Array(6).fill('<div class="skeleton"></div>').join('');
+  fetchErrors = {};
+  allRecalls = [];
+  idCounter = 1;
+  diagnostics.FDA = [];
+  diagnostics.FSIS = [];
+
+  const [fdaResult, fsisResult] = await Promise.allSettled([fetchFDA(), fetchFSIS()]);
+
+  if(fdaResult.status === 'fulfilled'){ allRecalls = allRecalls.concat(fdaResult.value); }
+  else { fetchErrors.FDA = fdaResult.reason?.message || 'Unknown error'; }
+
+  if(fsisResult.status === 'fulfilled'){ allRecalls = allRecalls.concat(fsisResult.value); }
+  else { fetchErrors.FSIS = fsisResult.reason?.message || 'Unknown error'; }
+
+  allRecalls.sort((a,b)=> (b._sortDate||'').localeCompare(a._sortDate||''));
+
+  document.getElementById('updatedTxt').textContent = `Last updated ${new Date().toLocaleString('en-US', {hour:'numeric', minute:'2-digit', month:'short', day:'numeric'})}`;
+  btn.classList.remove('loading');
+  btn.disabled = false;
+  isLoading = false;
+
+  renderBanners();
+  renderDiagnostics();
+  renderTicker();
+  populateRetailerOptions();
+  applyFilters();
+}
+
+function renderDiagnostics(){
+  const el = document.getElementById('diagContent');
+  const lines = [];
+  ['FDA','FSIS'].forEach(src=>{
+    lines.push(`— ${src} —`);
+    if(diagnostics[src].length === 0){ lines.push('  (no attempts logged)'); return; }
+    diagnostics[src].forEach(d=>{
+      lines.push(`  [${d.time}] ${d.via.toUpperCase()}: ${d.result}`);
+      lines.push(`    ${d.url}`);
+    });
+  });
+  el.textContent = lines.join('\n');
+}
+
+function renderBanners(){
+  const zone = document.getElementById('bannerZone');
+  zone.innerHTML = '';
+  const sourceLinks = {
+    FDA: 'https://www.fda.gov/safety/recalls-market-withdrawals-safety-alerts',
+    FSIS: 'https://www.fsis.usda.gov/recalls'
+  };
+  const rawUrls = { FDA: lastFDAUrl, FSIS: lastFSISUrl };
+  // Both sources are now treated as genuinely live, so a failure from either
+  // gets a real error banner rather than being silently absorbed — FSIS's
+  // earlier block turned out to be tied to a VPN, not a permanent FSIS
+  // policy, so an error here now is worth surfacing rather than expecting.
+  Object.keys(fetchErrors).forEach(src=>{
+    const div = document.createElement('div');
+    div.className = 'banner-inner';
+    div.innerHTML = `<span><strong>${src} feed unavailable right now</strong> — ${escapeHtml(fetchErrors[src])}</span>
+      <span style="display:flex; gap:10px; flex-wrap:wrap;">
+        ${rawUrls[src] ? `<a href="${rawUrls[src]}" target="_blank" rel="noopener">Test the raw API call ↗</a>` : ''}
+        <a href="${sourceLinks[src]}" target="_blank" rel="noopener">Open ${src} recalls page ↗</a>
+      </span>`;
+    zone.appendChild(div);
+  });
+}
+
+function renderStats(list){
+  const c = k => list.filter(r=>r.severity===k).length;
+  document.getElementById('statTotal').textContent = list.length;
+  document.getElementById('statCritical').textContent = c('critical');
+  document.getElementById('statWarning').textContent = c('warning');
+  document.getElementById('statInfo').textContent = c('info');
+  document.getElementById('statFDA').textContent = list.filter(r=>r.source==='FDA').length;
+  document.getElementById('statFSIS').textContent = list.filter(r=>r.source==='FSIS').length;
+}
+
+function renderTicker(){
+  const wrap = document.getElementById('tickerWrap');
+  const criticals = allRecalls.filter(r=>r.severity==='critical').slice(0,8);
+  if(criticals.length === 0){
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  const text = criticals.map(r=>`<span><b>CRITICAL</b> · ${r.title} · ${r.states.join('/')}</span>`).join('');
+  const tickerEl = document.getElementById('tickerText');
+  tickerEl.innerHTML = text + text; // duplicate for seamless loop
+
+  // Read at a roughly constant pace of ~10 characters/second. Note the
+  // content below is duplicated (text + text) for a seamless loop, which
+  // means the animation actually travels twice the unique text's width in
+  // one duration — so the true on-screen speed is (2 × rawLength) / duration.
+  // Solving for duration at the target rate: duration = (2 × rawLength) / rate.
+  const rawLength = criticals.reduce((sum, r) => sum + r.title.length + r.states.join('/').length, 0);
+  const targetCharsPerSecond = 10;
+  const seconds = Math.max(60, Math.round((rawLength * 2) / targetCharsPerSecond));
+  tickerEl.style.animationDuration = `${seconds}s`;
+}
+
+/* ---------------- filtering & rendering ---------------- */
+let activeFilters = {state:'ALL', sev:'ALL', src:'ALL', retailer:'ALL', sort:'date', q:''};
+
+document.querySelectorAll('.chip[data-filter]').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const group = btn.dataset.filter;
+    document.querySelectorAll(`.chip[data-filter="${group}"]`).forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    activeFilters[group] = btn.dataset.value;
+    applyFilters();
+  });
+});
+document.getElementById('searchInput').addEventListener('input', e=>{
+  activeFilters.q = e.target.value.trim().toLowerCase();
+  applyFilters();
+});
+document.getElementById('retailerSelect').addEventListener('change', e=>{
+  activeFilters.retailer = e.target.value;
+  applyFilters();
+});
+document.getElementById('sortSelect').addEventListener('change', e=>{
+  activeFilters.sort = e.target.value;
+  applyFilters();
+});
+
+// Rebuilds the retailer dropdown from whatever retailers actually appear in
+// the currently loaded recalls, so it never offers a retailer with zero
+// matching results. Keeps the user's current selection if it's still valid.
+function populateRetailerOptions(){
+  const select = document.getElementById('retailerSelect');
+  const previousValue = activeFilters.retailer;
+  const retailers = Array.from(new Set(allRecalls.flatMap(r => r.retailerTags || []))).sort((a,b)=>a.localeCompare(b));
+  select.innerHTML = '<option value="ALL">All retailers</option>' +
+    retailers.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+  if(retailers.includes(previousValue)){
+    select.value = previousValue;
+  } else {
+    activeFilters.retailer = 'ALL';
+    select.value = 'ALL';
+  }
+}
+
+const SEVERITY_RANK = {critical: 0, warning: 1, info: 2};
+
+function applyFilters(){
+  const filtered = allRecalls.filter(r=>{
+    if(activeFilters.state !== 'ALL' && !r.states.includes(activeFilters.state)) return false;
+    if(activeFilters.sev !== 'ALL' && r.severity !== activeFilters.sev) return false;
+    if(activeFilters.src !== 'ALL' && r.source !== activeFilters.src) return false;
+    if(activeFilters.retailer !== 'ALL' && !(r.retailerTags || []).includes(activeFilters.retailer)) return false;
+    if(activeFilters.q){
+      const hay = `${r.title} ${r.products} ${r.reason}`.toLowerCase();
+      if(!hay.includes(activeFilters.q)) return false;
+    }
+    return true;
+  });
+
+  if(activeFilters.sort === 'severity'){
+    filtered.sort((a,b)=> SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || (b._sortDate||'').localeCompare(a._sortDate||''));
+  } else if(activeFilters.sort === 'brand'){
+    filtered.sort((a,b)=> a.title.localeCompare(b.title, undefined, {sensitivity:'base'}));
+  } else {
+    filtered.sort((a,b)=> (b._sortDate||'').localeCompare(a._sortDate||''));
+  }
+
+  renderStats(filtered);
+  renderGrid(filtered);
+}
+
+function renderGrid(list){
+  const grid = document.getElementById('recallGrid');
+  const bothSourcesFailed = fetchErrors.FDA && fetchErrors.FSIS;
+
+  if(list.length === 0 && bothSourcesFailed){
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1; text-align:left; max-width:600px; margin:0 auto;">
+      <strong style="display:block; color:var(--critical-ink); font-family:'Oswald',sans-serif; text-transform:uppercase; letter-spacing:0.05em; font-size:14px; margin-bottom:8px;">Neither source loaded</strong>
+      Both FDA and FSIS failed to load this time. This is usually temporary — try refreshing first.
+      <button class="refresh-btn" style="margin:14px 0;" onclick="loadAll()"><span class="dot"></span> Refresh feed</button>
+      <div style="text-align:left; margin-top:10px;">If refreshing doesn't help, a few things worth checking on your end:
+        <ul style="margin:8px 0 0; padding-left:20px; line-height:1.7;">
+          <li>Turn off any VPN — FSIS in particular has blocked VPN traffic before.</li>
+          <li>Disable ad blockers or privacy extensions temporarily; they can interfere with government site access checks.</li>
+          <li>If you're on a corporate or school network, try a different network — some networks block outbound API traffic.</li>
+          <li>Open the diagnostics panel below for the exact error each source returned.</li>
+        </ul>
+      </div>
+    </div>`;
+    return;
+  }
+
+  if(list.length === 0){
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No recalls match these filters right now. Try widening the state, severity, or source selection.</div>`;
+    return;
+  }
+  grid.innerHTML = list.map(r=>`
+    <div class="card ${r.severity}">
+      <div class="card-top">
+        <span class="stamp ${r.severity}">${r.severity}</span>
+        <span class="source-tag">${r.source}</span>
+      </div>
+      <h3>${escapeHtml(r.title)}</h3>
+      <p class="reason">${escapeHtml(truncate(r.reason, 160))}</p>
+      <div class="card-meta">
+        <span class="tag date">${escapeHtml(r.date)}</span>
+        ${r.states.map(s=>`<span class="tag">${s}</span>`).join('')}
+      </div>
+      <button class="expand-btn" onclick="toggleDetail(${r.id})">View full detail ▾</button>
+      <dl class="detail${openDetailIds.has(r.id) ? ' open' : ''}" id="detail-${r.id}">
+        <dt>Reason for recall</dt>
+        <dd class="prose">${escapeHtml(r.reason)}</dd>
+        <dt>Products / lot codes</dt>
+        <dd>${escapeHtml(r.products)}</dd>
+        <dt>Sold at</dt>
+        <dd class="prose">${r.stores.map(escapeHtml).join(', ')}</dd>
+        <dt>What to do</dt>
+        <dd class="prose">${escapeHtml(r.action)}</dd>
+        <dt>Contact</dt>
+        <dd class="prose">${escapeHtml(r.contact)}</dd>
+      </dl>
+    </div>
+  `).join('');
+}
+
+function toggleDetail(id){
+  const el = document.getElementById(`detail-${id}`);
+  if(!el) return; // card isn't in the current filtered view — nothing to toggle
+  const nowOpen = el.classList.toggle('open');
+  if(nowOpen) openDetailIds.add(id);
+  else openDetailIds.delete(id);
+}
+
+function escapeHtml(str){
+  if(str === undefined || str === null) return '';
+  return String(str)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// initial load + periodic auto-refresh every 15 minutes
+loadAll();
+setInterval(loadAll, 15 * 60 * 1000);
+</script>
+</body>
+</html>
